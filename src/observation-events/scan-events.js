@@ -5,6 +5,7 @@ import {STATIONARY_PROFILE} from '../stationary-state/stationary-profile.js';
 import {calculateStationaryState} from '../stationary-state/stationary-state.js';
 import {detectVisualGeometries} from './vendor/visual-geometry.js';
 import {visualAmploOrb,VISUAL_ORB_POLICY_VERSION} from './shared/visual-amplo-policy.js';
+import {MAX_ASPECT_ORB_DEGREES} from './shared/aspect-capture-policy.js';
 const DAY=86400000,norm=x=>((x%360)+360)%360,wrap=x=>norm(x+180)-180;
 // Fixed Method Astrológica limit used by the Carta/SOP and the SkyNow chart.
 const OOB_LIMIT_DEGREES=23.4367;
@@ -44,9 +45,9 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
  const dynamicAxes=ctx.birthTimeKnown!==false&&ctx.axisMode==='MOVING'?(input.axisIds||[]).filter(id=>angles.has(id)):[];
  const movingIds=[...ids,...dynamicAxes.filter(id=>['ASC','MC'].includes(id))];
  const bodyFilter=(a,b)=>!input.pairFilter||(!input.pairFilter.bodyA||input.pairFilter.bodyA==='ALL'||[a,b].includes(input.pairFilter.bodyA))&&(!input.pairFilter.bodyB||input.pairFilter.bodyB==='ALL'||[a,b].includes(input.pairFilter.bodyB));
- const amplo=input.visualOrbPolicy===VISUAL_ORB_POLICY_VERSION;
+ const amplo=[VISUAL_ORB_POLICY_VERSION,'SKYNOW_AMPLO_V1_CAPTURE_TABLE_2026_V3'].includes(input.visualOrbPolicy);
  if(input.visualOrbPolicy&&!amplo)throw new ObservationInputError('Política visual incompatível.');
- function addPair(a,b,scope){if(eventOptions.moonAspects===false&&(a==='LUA'||b==='LUA'))return;if(eventOptions.axisAspects===false&&(angles.has(a)||angles.has(b)))return;for(const d of defs){if(!permitted(a,b,d.aspect,scope)||!bodyFilter(a,b))continue;const orb=amplo?visualAmploOrb(a,b,d.aspect):d.orb;if(!Number.isFinite(orb))continue;pairs.push({a,b,scope,...d,orb,key:idFor(scope,a,b,d.aspect)});}}
+ function addPair(a,b,scope){if(eventOptions.moonAspects===false&&(a==='LUA'||b==='LUA'))return;if(eventOptions.axisAspects===false&&(angles.has(a)||angles.has(b)))return;for(const d of defs){if(!permitted(a,b,d.aspect,scope)||!bodyFilter(a,b))continue;const limit=amplo?visualAmploOrb(a,b,d.aspect):d.orb;if(!Number.isFinite(limit))continue;pairs.push({a,b,scope,...d,orb:Math.min(limit,MAX_ASPECT_ORB_DEGREES),key:idFor(scope,a,b,d.aspect)});}}
  if(input.scopes?.includes('SKY'))for(let i=0;i<movingIds.length;i++)for(let j=i+1;j<movingIds.length;j++)addPair(movingIds[i],movingIds[j],'SKY');
  if(input.scopes?.includes('TRANSIT_NATAL'))for(const a of ids)for(const b of fixed)addPair(a,b.body,'TRANSIT_NATAL');
  if(pairs.length>18000)throw new ObservationInputError('Seleção de pares excede a capacidade do lote.');
@@ -71,7 +72,7 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
   const value={t,objects,rows,geometries};cache.set(t,value);if(cache.size>16)cache.delete(cache.keys().next().value);return value;
  }
  const scalarRoot=(a,b,value)=>{let x=a,y=b,fx=value(x);if(fx===0)return x;if(value(y)===0)return y;while(y.t-x.t>1000){const m=at((x.t+y.t)/2),fm=value(m);if(fx*fm<=0)y=m;else{x=m;fx=fm;}}return at((x.t+y.t)/2);};
- const changeRoot=(a,b,predicate)=>{let x=a,y=b,v=predicate(a);while(y.t-x.t>1000){const m=at((x.t+y.t)/2);if(predicate(m)===v)x=m;else y=m;}return y;};
+ const changeRoot=(a,b,predicate,{preferInside=false}={})=>{let x=a,y=b,v=predicate(a);while(y.t-x.t>1000){const m=at((x.t+y.t)/2);if(predicate(m)===v)x=m;else y=m;}return preferInside&&v?x:y;};
  const pending=[],events=[];let covered=start,complete=true,reason=null,steps=0;
  const step=dynamicAxes.length?20000:60000;
  // Adaptive rollout deliberately limited to ordinary planets without axes or
@@ -114,7 +115,7 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
    for(const [key,a] of previous.rows){
     const b=next.rows.get(key);if(a.branch!==b.branch)continue;
     const meta={relationId:key,bodyA:a.a,bodyB:a.b,aspect:a.aspect,scope:a.scope,limitDegrees:a.limitDegrees,policy:'SKYNOW_VISUAL'};
-    if(a.inside!==b.inside){const root=changeRoot(previous,next,p=>p.rows.get(key).inside);add(root,b.inside?'ASPECT_ENTER':'ASPECT_EXIT',meta);}
+    if(a.inside!==b.inside){const root=changeRoot(previous,next,p=>p.rows.get(key).inside,{preferInside:a.limitDegrees===MAX_ASPECT_ORB_DEGREES});add(root,b.inside?'ASPECT_ENTER':'ASPECT_EXIT',meta);}
     if(Math.abs(a.error-b.error)<180&&(a.error*b.error<0||b.error===0)){const root=scalarRoot(previous,next,p=>p.rows.get(key).error);if(root.rows.get(key).inside)add(root,'ASPECT_EXACT',meta);}
     if((a.inside||b.inside)&&a.phaseValue*b.phaseValue<0&&Math.abs(a.error-b.error)<180){const root=scalarRoot(previous,next,p=>p.rows.get(key).phaseValue);if(root.rows.get(key).inside)add(root,'PHASE_CHANGE',{...meta,from:a.phaseValue<0?'A':'S',to:b.phaseValue<0?'A':'S'});}
    }

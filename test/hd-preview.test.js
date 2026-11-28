@@ -53,17 +53,16 @@ test('multiple eclipse references stay independent and same-day direction is not
   assert.equal(body.items.length,2);
   assert(body.items.every(r=>r.coverage.existence.minMs===body.day.durationMs));
 });
-test('day-long captures carry verified worst-orb bounds even across CORE/AMPLO transitions',async()=>{
+test('legacy HD input is capped at 8°; a short gap prevents full-day ranking',async()=>{
   const catalogAtFixture={...catalog,candidates:[...catalog.candidates,
     {bodyA:'JUPITER',bodyB:'SATURNO',aspect:'CONJUNCTION',relationId:'JUPITER__SATURNO__CONJUNCTION',coreLimit:3,captureLimit:10},
   ]};
   const {body}=await request(app).post('/v1/hd-preview/coverage').send({...input,date:'1940-11-19',catalog:catalogAtFixture}).expect(200);
   const variable=body.items.find(r=>r.relationId==='LUA__VENUS__SQUARE');
-  assert.equal(variable.coverage.existence.minPercent,100);
+  assert.equal(body.capturePolicyVersion,'CAPTURE_TABLE_2026_V4');
+  assert(variable.coverage.existence.maxPercent<100);
   assert.equal(variable.rankingEvidence,undefined);
-  assert.equal(variable.fullDayRankingEvidence.state,'CORE_AND_AMPLO');
-  assert(variable.fullDayRankingEvidence.worstOrbLower>3);
-  assert(variable.fullDayRankingEvidence.worstOrbUpper<=10);
+  assert.equal(variable.fullDayRankingEvidence,undefined);
   const integral=body.items.find(r=>r.relationId==='JUPITER__SATURNO__CONJUNCTION');
   assert.equal(integral.coverage.core.minPercent,100);
   assert.equal(integral.rankingEvidence.status,'DOUBLE_CHECKED_CORE');

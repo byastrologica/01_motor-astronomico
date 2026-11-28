@@ -16,6 +16,12 @@ test('retrograde trajectory preserves multiple exact crossings',()=>{
  const out=searchTemporalWindow(row,t0,sample,{profile});
  assert.equal(out.interval.exact.length,3);
 });
+test('reported 8° boundaries stay within the ceiling without changing coordinates',()=>{
+ const sample=(id,t)=>({longitude:id==='SOL'?100+(t-t0)/day*1.13:100,branch:'BODY'});
+ const out=searchTemporalWindow({...row,limitDegrees:8,classification:'AMPLO'},t0,sample,{profile});
+ assert.equal(out.status,'COMPUTED');
+ for(const event of [out.interval.start,out.interval.end])assert(event.orbDegrees<=8&&event.orbDegrees>7.99999);
+});
 test('parallel uses declination, not longitude',()=>{
  const sample=(id,t)=>({longitude:100,declination:id==='SOL'?(t-t0)/day:0,branch:'BODY'});
  const out=searchTemporalWindow({...row,aspect:'PARALLEL'},t0,sample,{profile});

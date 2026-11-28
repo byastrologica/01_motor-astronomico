@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {MAX_ASPECT_ORB_DEGREES} from '../observation-events/shared/aspect-capture-policy.js';
 import {createTemporalSampler,isTemporalBody,TEMPORAL_STARS,TEMPORAL_ANGLES,TEMPORAL_ECLIPSES} from './temporal-sampler.js';
 import {searchTemporalWindow,TEMPORAL_ANGLES_BY_ASPECT} from './temporal-window-search.js';
 import {getEphemerisVersion} from './swiss-ephemeris-adapter.js';
@@ -25,7 +26,7 @@ export function calculateTemporalWindows(input){
  if(!Number.isFinite(referenceMs)||!String(input.context.referenceUtc).endsWith('Z')||referenceMs<Date.UTC(1600,0,1)||referenceMs>Date.UTC(2400,11,31))throw new TemporalContractError('Referência UTC fora do intervalo disponível (1600–2400).');
  try{new Intl.DateTimeFormat('pt-BR',{timeZone:input.context.timeZone}).format(referenceMs);}catch{throw new TemporalContractError('Fuso de apresentação inválido.');}
  const ids=new Set();for(const row of input.relations){
-  if(typeof row.relationId!=='string'||!row.relationId||ids.has(row.relationId)||!['CORE','AMPLO'].includes(row.classification)||!isTemporalPairPermitted(row)||(row.limitDegrees!==null&&(!Number.isFinite(row.limitDegrees)||row.limitDegrees<=0||row.limitDegrees>15))||!['PARALLEL','CONTRAPARALLEL'].includes(row.aspect)&&!Object.hasOwn(TEMPORAL_ANGLES_BY_ASPECT,row.aspect))throw new TemporalContractError('Relação temporal inválida, duplicada ou excluída pelas regras de pares/técnicas.');
+  if(typeof row.relationId!=='string'||!row.relationId||ids.has(row.relationId)||!['CORE','AMPLO'].includes(row.classification)||!isTemporalPairPermitted(row)||(row.limitDegrees!==null&&(!Number.isFinite(row.limitDegrees)||row.limitDegrees<=0||row.limitDegrees>MAX_ASPECT_ORB_DEGREES))||!['PARALLEL','CONTRAPARALLEL'].includes(row.aspect)&&!Object.hasOwn(TEMPORAL_ANGLES_BY_ASPECT,row.aspect))throw new TemporalContractError('Relação temporal inválida, duplicada ou excluída pelas regras de pares, técnicas ou teto de orbe de 8°.');
   if(Number.isFinite(row.exactAngle)&&Math.abs(row.exactAngle-TEMPORAL_ANGLES_BY_ASPECT[row.aspect])>1e-5)throw new TemporalContractError('Ângulo exato incompatível com o tipo de aspecto.');ids.add(row.relationId);
  }
  if(cache.has(signature)){const result=cache.get(signature);cache.delete(signature);cache.set(signature,result);return {...result,cacheHit:true};}

@@ -47,3 +47,6 @@ Events describe forward chronological transitions; reverse playback reverses
 their presentation order, not their astronomical meaning. No orb or sampling
 interval changes. Historical capture files are not retroactively completed.
 
+## Teto de orbe do sistema
+
+Desde `CAPTURE_TABLE_2026_V4`, os eventos de aspecto usam no máximo 8° inclusive, inclusive quando um cliente legado declara janela maior. Os limites menores e o filtro de pares continuam valendo. Janelas temporais novas acima de 8° são rejeitadas; a cobertura HD adapta catálogos V3 ao teto e declara a versão efetiva V4.

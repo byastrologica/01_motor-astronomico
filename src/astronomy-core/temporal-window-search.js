@@ -1,3 +1,4 @@
+import {MAX_ASPECT_ORB_DEGREES} from '../observation-events/shared/aspect-capture-policy.js';
 const DAY=86400000,norm=x=>((x%360)+360)%360,wrap=x=>norm(x+180)-180;
 export const TEMPORAL_ANGLES_BY_ASPECT=Object.freeze({CONJUNCTION:0,SEXTILE:60,SQUARE:90,TRINE:120,OPPOSITION:180,SEMISEXTILE:30,SEMISQUARE:45,SESQUIQUADRATE:135,QUINCUNX:150,QUINTILE:72,BIQUINTILE:144,SEPTILE:360/7,BISEPTILE:720/7,TRISEPTILE:1080/7,NOVILE:40,BINOVILE:80,QUADNOVILE:160});
 const intraday=new Set(['ASC','MC','DC','IC','FORTUNA']);
@@ -48,7 +49,7 @@ export function searchTemporalWindow(row,referenceMs,sample,{deadline=Infinity,m
   while(Math.abs(b.t-a.t)>precision){const m=at((a.t+b.t)/2),fm=value(m);if(!Number.isFinite(fm))return m;if(fm===0)return m;if(fa*fm<=0){b=m;fb=fm;}else{a=m;fa=fm;}}
   return at((a.t+b.t)/2);
  };
- const boundary=(a,b)=>{let yes=a,no=b;while(Math.abs(yes.t-no.t)>precision){const m=at((yes.t+no.t)/2);if(inside(m))yes=m;else no=m;}return at((yes.t+no.t)/2);};
+ const boundary=(a,b)=>{let yes=a,no=b;while(Math.abs(yes.t-no.t)>precision){const m=at((yes.t+no.t)/2);if(inside(m))yes=m;else no=m;}const midpoint=at((yes.t+no.t)/2);return midpoint.orb>MAX_ASPECT_ORB_DEGREES&&limit===MAX_ASPECT_ORB_DEGREES?yes:midpoint;};
  const paths=[],ends=[],endReasons=[];
  for(const direction of [-1,1]){
   const path=[center];let previous=center,found=null,reason='SEARCH_HORIZON_LIMIT';

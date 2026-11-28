@@ -11,9 +11,9 @@ export const VISUAL_GEOMETRY_BODIES = Object.freeze([
 
 export const VISUAL_GEOMETRY_ORBS_V1 = Object.freeze({
   CONJUNCTION: 8,
-  CONJUNCTION_LUMINARY: 10,
+  CONJUNCTION_LUMINARY: 8,
   OPPOSITION: 8,
-  OPPOSITION_LUMINARY: 10,
+  OPPOSITION_LUMINARY: 8,
   TRINE: 8,
   SQUARE: 8,
   SEXTILE: 6,
@@ -88,7 +88,7 @@ function resolveRelation(longitudes, bodyA, bodyB, aspect, orbResolver=null) {
     : aspect === "OPPOSITION"
       ? (hasLuminary ? VISUAL_GEOMETRY_ORBS_V1.OPPOSITION_LUMINARY : VISUAL_GEOMETRY_ORBS_V1.OPPOSITION)
       : VISUAL_GEOMETRY_ORBS_V1[aspect];
-  return orb <= limit ? { bodyA, bodyB, aspect, orb } : null;
+  return orb <= Math.min(8, limit) ? { bodyA, bodyB, aspect, orb } : null;
 }
 
 function averageOrb(relations) {

@@ -1,4 +1,5 @@
 import {resolveHDCivilDay,scanHDAspectCatalog} from './hd-day-coverage.js';
+import {CAPTURE_POLICY_VERSION,isSupportedCapturePolicy,MAX_ASPECT_ORB_DEGREES} from '../observation-events/shared/aspect-capture-policy.js';
 import {createTemporalSampler,TEMPORAL_STARS,TEMPORAL_ECLIPSES} from './temporal-sampler.js';
 import {bodyIds as ephemerisBodyIds} from './swiss-ephemeris-adapter.js';
 import {TEMPORAL_ANGLES_BY_ASPECT} from './temporal-window-search.js';
@@ -99,7 +100,7 @@ export function calculateHDPreview(input) {
   const eclipses=input?.fixedEclipses??[];
   if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'1800-01-01'||date>'2399-12-30'||
      typeof zone!=='string'||zone.length>64||catalog?.schemaVersion!=='HD_ASPECT_CANDIDATES_DRAFT_V1'||
-     catalog.capturePolicyVersion!=='CAPTURE_TABLE_2026_V3'||
+     !isSupportedCapturePolicy(catalog.capturePolicyVersion)||
      !Array.isArray(catalog.candidates)||catalog.candidates.length>2400||
      (requestedSignBodies!==undefined&&(!Array.isArray(requestedSignBodies)||requestedSignBodies.length>32||
        requestedSignBodies.some(id=>typeof id!=='string'||!/^[A-Z_]{2,40}$/.test(id))))||
@@ -129,8 +130,8 @@ export function calculateHDPreview(input) {
       return e.id.endsWith('_PRE_NATAL')?eventMs<day.startMs:eventMs>=day.endMs;
     });
     const rejected=eclipses.filter(e=>!acceptedEclipses.includes(e));
-    effectiveCatalog={...catalog,
-      candidates:catalog.candidates.filter(r=>!rejected.some(e=>e.id===r.bodyA||e.id===r.bodyB)),
+    effectiveCatalog={...catalog,capturePolicyVersion:CAPTURE_POLICY_VERSION,
+      candidates:catalog.candidates.filter(r=>!rejected.some(e=>e.id===r.bodyA||e.id===r.bodyB)).map(r=>({...r,captureLimit:Math.min(MAX_ASPECT_ORB_DEGREES,r.captureLimit),coreLimit:r.coreLimit===null?null:Math.min(MAX_ASPECT_ORB_DEGREES,r.coreLimit)})),
       unavailable:[...catalog.unavailable,...rejected.map(e=>({body:e.id,reason:'ECLIPSE_NATAL_DIRECTION_NOT_CONFIRMED_HD'}))],
     };
     ({sample}=createTemporalSampler({birthTimeKnown:false,fixedEclipses:acceptedEclipses}));
