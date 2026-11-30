@@ -1,5 +1,6 @@
 import {MAX_ASPECT_ORB_DEGREES} from '../observation-events/shared/aspect-capture-policy.js';
 const DAY=86400000,norm=x=>((x%360)+360)%360,wrap=x=>norm(x+180)-180;
+export const MAX_TEMPORAL_SAMPLES_PER_RELATION=24000;
 export const TEMPORAL_ANGLES_BY_ASPECT=Object.freeze({CONJUNCTION:0,SEXTILE:60,SQUARE:90,TRINE:120,OPPOSITION:180,SEMISEXTILE:30,SEMISQUARE:45,SESQUIQUADRATE:135,QUINCUNX:150,QUINTILE:72,BIQUINTILE:144,SEPTILE:360/7,BISEPTILE:720/7,TRISEPTILE:1080/7,NOVILE:40,BINOVILE:80,QUADNOVILE:160});
 const intraday=new Set(['ASC','MC','DC','IC','FORTUNA']);
 const slow=new Set(['JUPITER','SATURNO','URANO','NETUNO','PLUTAO','QUIRON','NODO_NORTE','NODO_SUL','LILITH_MEDIA','ALDEBARAN','ANTARES','REGULUS','FOMALHAUT','SIRIUS','SPICA','ALGOL']);
@@ -21,12 +22,12 @@ function eventPosition(body,value){
 }
 /** One connected window containing the source reference, with real ephemerides.
  * Profiles tune numerical work, never eligibility or method orbs. */
-export function searchTemporalWindow(row,referenceMs,sample,{deadline=Infinity,maxSamples=24000,profile=temporalSearchProfile(row)}={}){
+export function searchTemporalWindow(row,referenceMs,sample,{maxSamples=MAX_TEMPORAL_SAMPLES_PER_RELATION,profile=temporalSearchProfile(row)}={}){
  const cache=new Map(),precision=profile.precisionMs,declination=['PARALLEL','CONTRAPARALLEL'].includes(row.aspect);
  let orientation=null;const limit=Math.min(row.limitDegrees,row.guards?.maxOrbDegrees??Infinity);
  const at=t=>{
   t=Math.round(t);if(cache.has(t))return cache.get(t);
-  if(cache.size>=maxSamples)throw new Error('SEARCH_SAMPLE_LIMIT');if(performance.now()>deadline)throw new Error('SEARCH_TIME_LIMIT');
+  if(cache.size>=maxSamples)throw new Error('SEARCH_SAMPLE_LIMIT');
   const a=sample(row.bodyA,t),b=sample(row.bodyB,t);let e;
   if(declination){if(!Number.isFinite(a.declination)||!Number.isFinite(b.declination))throw new Error('DECLINATION_UNAVAILABLE');e=a.declination+(row.aspect==='PARALLEL'?-b.declination:b.declination);}
   else{

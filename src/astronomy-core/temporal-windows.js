@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {MAX_ASPECT_ORB_DEGREES} from '../observation-events/shared/aspect-capture-policy.js';
 import {createTemporalSampler,isTemporalBody,TEMPORAL_STARS,TEMPORAL_ANGLES,TEMPORAL_ECLIPSES} from './temporal-sampler.js';
-import {searchTemporalWindow,TEMPORAL_ANGLES_BY_ASPECT} from './temporal-window-search.js';
+import {searchTemporalWindow,TEMPORAL_ANGLES_BY_ASPECT,MAX_TEMPORAL_SAMPLES_PER_RELATION} from './temporal-window-search.js';
 import {getEphemerisVersion} from './swiss-ephemeris-adapter.js';
 const cache=new Map(),derived=new Set(['NODO_NORTE','NODO_SUL','LILITH_MEDIA','LILITH_VERDADEIRA','FORTUNA',...TEMPORAL_ECLIPSES]),asteroids=new Set(['CERES','PALLAS','JUNO','VESTA']);
 const planets=new Set(['SOL','LUA','MERCURIO','VENUS','MARTE','JUPITER','SATURNO','URANO','NETUNO','PLUTAO']);
@@ -30,7 +30,7 @@ export function calculateTemporalWindows(input){
   if(Number.isFinite(row.exactAngle)&&Math.abs(row.exactAngle-TEMPORAL_ANGLES_BY_ASPECT[row.aspect])>1e-5)throw new TemporalContractError('Ângulo exato incompatível com o tipo de aspecto.');ids.add(row.relationId);
  }
  if(cache.has(signature)){const result=cache.get(signature);cache.delete(signature);cache.set(signature,result);return {...result,cacheHit:true};}
- const started=performance.now(),deadline=started+18000,provider=createTemporalSampler(input.context),results=[];
+ const started=performance.now(),provider=createTemporalSampler(input.context),results=[];
  for(const relation of input.relations){
   const row={...relation,guards:{}};
   const angular=[row.bodyA,row.bodyB].some(id=>TEMPORAL_ANGLES.has(id));
@@ -40,11 +40,11 @@ export function calculateTemporalWindows(input){
    if(row.limitDegrees===null)throw new Error('SOURCE_LIMIT_NOT_CONFIGURED');
    if(!isTemporalBody(row.bodyA)||!isTemporalBody(row.bodyB))throw new Error('UNSUPPORTED_SOURCE_BODY');
    if(!input.context.birthTimeKnown&&[row.bodyA,row.bodyB].some(id=>TEMPORAL_ANGLES.has(id)||id==='FORTUNA'))throw new Error('NOT_APPLICABLE_HD');
-   results.push(searchTemporalWindow(row,referenceMs,provider.sample,{deadline}));
+   results.push(searchTemporalWindow(row,referenceMs,provider.sample));
   }catch(error){results.push({relationId:row.relationId,classification:row.classification,status:'NOT_COMPUTED',reason:error.message,limitDegrees:row.limitDegrees,limitSource:row.limitSource});}
  }
  const computed=results.filter(r=>r.status==='COMPUTED').length;
- const result={schemaVersion:'ASPECT_TEMPORAL_WINDOWS_V1',sourceSignature:signature,reference:{utc:input.context.referenceUtc,timeZone:input.context.timeZone,timeCertainty:input.context.birthTimeKnown?'KNOWN_BIRTH_TIME':'HD_NOON_CALCULATION_REFERENCE'},source:{ephemeris:'Swiss Ephemeris',ephemerisVersion:getEphemerisVersion(),capturePolicyVersion:input.capturePolicyVersion,aspectVocabularyVersion:input.aspectVocabularyVersion},summary:{requestedCount:results.length,computedCount:computed,partialCount:results.filter(r=>r.status==='PARTIAL').length,notComputedCount:results.filter(r=>r.status==='NOT_COMPUTED').length,referenceOutsideCount:results.filter(r=>r.status==='REFERENCE_OUTSIDE_SELECTED_WINDOW').length,complete:computed===results.length},results,execution:{calculationMs:Math.round((performance.now()-started)*100)/100,samplingProfiles:['INTRADAY','FAST','INTERMEDIATE','SLOW'],maxSamplesPerRelation:24000,context:'SAME_SKY_AT_REFERENCE_NOT_NATAL_TRANSITS'},cacheHit:false};
- // Do not cache transient budget/source failures as if they were completed work.
+ const result={schemaVersion:'ASPECT_TEMPORAL_WINDOWS_V1',sourceSignature:signature,reference:{utc:input.context.referenceUtc,timeZone:input.context.timeZone,timeCertainty:input.context.birthTimeKnown?'KNOWN_BIRTH_TIME':'HD_NOON_CALCULATION_REFERENCE'},source:{ephemeris:'Swiss Ephemeris',ephemerisVersion:getEphemerisVersion(),capturePolicyVersion:input.capturePolicyVersion,aspectVocabularyVersion:input.aspectVocabularyVersion},summary:{requestedCount:results.length,computedCount:computed,partialCount:results.filter(r=>r.status==='PARTIAL').length,notComputedCount:results.filter(r=>r.status==='NOT_COMPUTED').length,referenceOutsideCount:results.filter(r=>r.status==='REFERENCE_OUTSIDE_SELECTED_WINDOW').length,complete:computed===results.length},results,execution:{calculationMs:Math.round((performance.now()-started)*100)/100,samplingProfiles:['INTRADAY','FAST','INTERMEDIATE','SLOW'],maxSamplesPerRelation:MAX_TEMPORAL_SAMPLES_PER_RELATION,budgetPolicy:'DETERMINISTIC_SAMPLES_PER_RELATION_V1',context:'SAME_SKY_AT_REFERENCE_NOT_NATAL_TRANSITS'},cacheHit:false};
+ // Do not cache partial ephemeris/source findings as completed work.
  if(result.summary.complete){cache.set(signature,result);if(cache.size>32)cache.delete(cache.keys().next().value);}return result;
 }
