@@ -73,3 +73,23 @@ test('HTTP endpoint exposes the versioned contract and explicit bad-input respon
  const ok=await request(app).post('/v1/observation-events').send({...base,endUtc:'2026-01-01T00:01:00Z'}).expect(200);assert.equal(ok.body.schemaVersion,'SKYNOW_AUTO_EVENTS_V1');assert.equal(ok.body.complete,true);
  const bad=await request(app).post('/v1/observation-events').send({...base,aspectDefinitions:[null]}).expect(400);assert.equal(bad.body.error,'INVALID_OBSERVATION_QUERY');
 });
+
+test('November 2026 Auto captures the selected Yod and T-square even with no aspect lines configured',()=>{
+ const q={...base,movingBodies:['MARTE','SOL','URANO','NETUNO','PLUTAO'],
+  aspectDefinitions:[],visualOrbPolicy:VISUAL_ORB_POLICY_VERSION,includeGeometries:true,
+  captureEvents:{movement:false,oob:false,signIngress:false,aspectEdges:false,exact:false,phase:false,geometries:true}};
+ for(const [startUtc,endUtc,key] of [
+  ['2026-11-18T19:00:00Z','2026-11-18T20:30:00Z','T_SQUARE|MARTE|SOL|URANO'],
+  ['2026-11-27T04:00:00Z','2026-11-27T05:30:00Z','YOD|MARTE|NETUNO|PLUTAO']
+ ]){
+  const strict=scanObservationEvents({...q,startUtc,endUtc});
+  const extras=scanObservationEvents({...q,startUtc,endUtc,includeExtraGeometries:true});
+  assert.equal(extras.complete,true);
+  assert.equal(extras.coverage.extraGeometriesIncluded,true);
+  assert.ok(!strict.events.some(event=>event.reasons.some(reason=>reason.geometryKey===key)));
+  const event=extras.events.find(event=>event.reasons.some(reason=>reason.type==='GEOMETRY_FORMED'&&reason.geometryKey===key&&reason.outsideNavigatorFilters));
+  assert.ok(event,key);
+  assert.deepEqual(event.frame.aspects,[]);
+  assert.ok(Date.parse(event.utc)>Date.parse(startUtc)&&Date.parse(event.utc)<Date.parse(endUtc));
+ }
+});

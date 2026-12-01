@@ -39,6 +39,8 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
  if(ctx.axisMode==='FIXED'&&ctx.birthTimeKnown&&input.axisIds.some(id=>!(input.fixedAxes||[]).some(a=>a.body===id)))throw new ObservationInputError('Eixo fixo selecionado sem longitude natal.');
  if(new Set(defs.map(d=>d.aspect)).size!==defs.length||defs.some(d=>!['MAJOR','MINOR','KEPLERIAN'].includes(d.group)))throw new ObservationInputError('Famílias de aspectos inválidas ou duplicadas.');
  if(!Array.isArray(input.hiddenGeometryKeys||[])||(input.hiddenGeometryKeys||[]).length>512||(input.hiddenGeometryKeys||[]).some(k=>typeof k!=='string'||k.length>512))throw new ObservationInputError('Filtros de geometrias inválidos.');
+ if(input.includeExtraGeometries!==undefined&&typeof input.includeExtraGeometries!=='boolean')throw new ObservationInputError('Escopo de geometrias inválido.');
+ const geometryTypes=new Set(defs.map(d=>d.aspect)),hiddenGeometryKeys=new Set(input.hiddenGeometryKeys||[]);
  if(typeof input.selectionSignature!=='string'||input.selectionSignature.length>100000)throw new ObservationInputError('Identidade da seleção inválida.');
  if((ctx.axisMode==='MOVING'||input.includeHouses)&&(!Number.isFinite(ctx.latitude)||!Number.isFinite(ctx.longitude)||Math.abs(ctx.latitude)>=89||Math.abs(ctx.longitude)>180))throw new ObservationInputError('Local de referência indisponível.');
  const begun=performance.now(),deadline=begun+maxMs,sampler=createTemporalSampler(ctx),cache=new Map(),pairs=[];
@@ -66,8 +68,10 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
   }
   const selected=ids.map(id=>({body:id,...objects.get(id)})),geometries=new Map();
   if(input.includeGeometries){
-   const types=new Set(defs.map(d=>d.aspect));
-   for(const g of detectVisualGeometries(selected,amplo?{orbResolver:visualAmploOrb}:{}))if(!(input.hiddenGeometryKeys||[]).includes(g.key)&&g.aspects.every(a=>types.has(a.aspect)))geometries.set(g.key,g);
+   for(const g of detectVisualGeometries(selected,amplo?{orbResolver:visualAmploOrb}:{})){
+    const outsideNavigatorFilters=hiddenGeometryKeys.has(g.key)||!g.aspects.every(a=>geometryTypes.has(a.aspect));
+    if(!outsideNavigatorFilters||input.includeExtraGeometries)geometries.set(g.key,{...g,outsideNavigatorFilters});
+   }
   }
   const value={t,objects,rows,geometries};cache.set(t,value);if(cache.size>16)cache.delete(cache.keys().next().value);return value;
  }
@@ -137,7 +141,7 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
    }
    const geoKeys=new Set([...previous.geometries.keys(),...next.geometries.keys()]);
    for(const key of geoKeys)if(previous.geometries.has(key)!==next.geometries.has(key)){
-    const g=next.geometries.get(key)||previous.geometries.get(key);add(changeRoot(previous,next,p=>p.geometries.has(key)),next.geometries.has(key)?'GEOMETRY_FORMED':'GEOMETRY_DISSOLVED',{geometryKey:key,geometryId:g.geometryId,bodies:g.planets,scope:'SKY'});
+    const g=next.geometries.get(key)||previous.geometries.get(key);add(changeRoot(previous,next,p=>p.geometries.has(key)),next.geometries.has(key)?'GEOMETRY_FORMED':'GEOMETRY_DISSOLVED',{geometryKey:key,geometryId:g.geometryId,bodies:g.planets,outsideNavigatorFilters:g.outsideNavigatorFilters,scope:'SKY'});
    }
    events.push(...pending);covered=next.t;previous=next;
   }catch(error){if(['TIME_BUDGET'].includes(error.message)){complete=false;reason=error.message;break;}throw error;}
@@ -164,5 +168,5 @@ export function scanObservationEvents(input,{maxMs=15000,maxSteps=4500,maxEvents
   event.eventId=crypto.createHash('sha256').update(stable({context:input.context,selection:input.selectionSignature,timestampMs:event.timestampMs,reasons:event.reasons})).digest('hex');
   delete event._snapshot;
  }
- return {schemaVersion:'SKYNOW_AUTO_EVENTS_V1',complete,reason,startUtc:input.startUtc,endUtc:input.endUtc,coveredThroughUtc:new Date(covered).toISOString(),events:grouped,coverage:{searchStrategy:useAdaptive?'ADAPTIVE_PLANETARY_V1':'FIXED_V1',sampledSegments:steps,maximumSamplingStepMs:actualMaximumStep,rootPrecisionMs:1000,shorterThanSamplingStep:'NOT_CERTIFIED',discontinuousDerivedBranches:'NOT_INTERPOLATED',stationaryProfile:STATIONARY_PROFILE.id,ephemerisVersion:getEphemerisVersion(),policy:'SKYNOW_VISUAL_NOT_METHOD_RANKING'},calculationMs:Math.round(performance.now()-begun)};
+ return {schemaVersion:'SKYNOW_AUTO_EVENTS_V1',complete,reason,startUtc:input.startUtc,endUtc:input.endUtc,coveredThroughUtc:new Date(covered).toISOString(),events:grouped,coverage:{extraGeometriesIncluded:input.includeGeometries===true&&input.includeExtraGeometries===true,searchStrategy:useAdaptive?'ADAPTIVE_PLANETARY_V1':'FIXED_V1',sampledSegments:steps,maximumSamplingStepMs:actualMaximumStep,rootPrecisionMs:1000,shorterThanSamplingStep:'NOT_CERTIFIED',discontinuousDerivedBranches:'NOT_INTERPOLATED',stationaryProfile:STATIONARY_PROFILE.id,ephemerisVersion:getEphemerisVersion(),policy:'SKYNOW_VISUAL_NOT_METHOD_RANKING'},calculationMs:Math.round(performance.now()-begun)};
 }
