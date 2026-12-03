@@ -156,11 +156,14 @@ function locateMundaneHouse(data, context) {
 }
 
 function addHousePositions(data, context) {
-  return {
-    ...data,
-    house: calculateZodiacalHouse(data.longitude, context.housesData.houses),
-    mundaneHousePosition: locateMundaneHouse(data, context),
-  };
+  const house = calculateZodiacalHouse(data.longitude, context.housesData.houses);
+  try {
+    return {...data,house,mundaneHousePosition:locateMundaneHouse(data, context)};
+  } catch (error) {
+    if (data.id === "SOL" || !data.id || context.houseSystem !== "P" ||
+        error.message.trim() !== "Otto Ludwig procedure within circumpolar regions.") throw error;
+    return {...data,house,mundaneHousePosition:null,mundaneHousePositionUnavailableReason:"CIRCUMPOLAR_PROCEDURE_NOT_VALIDATED"};
+  }
 }
 
 function calculateObject(definition, context) {
@@ -185,9 +188,10 @@ function calculateStar(definition, context) {
 }
 
 function createSouthNode(northNode, pair, context) {
+  const {mundaneHousePositionUnavailableReason:_northOnly,...coordinates}=northNode;
   return addHousePositions(
     {
-      ...northNode,
+      ...coordinates,
       id: pair.southId,
       name: pair.southName,
       longitude: normalizeDegrees(northNode.longitude + 180),
